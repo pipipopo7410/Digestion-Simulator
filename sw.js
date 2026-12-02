@@ -1,33 +1,46 @@
-/* Bio-PK isolated offline release. No automatic skipWaiting. */
+/* Digestion-Simulator release protocol 1. Keep this worker stable between content releases. */
 'use strict';
-const VERSION='0.10.13';
-const PREFIX='gg-bio-pk-offline:' + self.registration.scope + ':';
-const CACHE=PREFIX+VERSION;
-const files=['index.html','home-button.js','version.json','manifest.webmanifest','icon-192.png','icon-512.png'];
-const url=p=>new URL(p,self.registration.scope).href;
-async function complete(){const c=await caches.open(CACHE);return (await Promise.all(files.map(p=>c.match(url(p))))).every(Boolean);}
-let filling=null;
-function fillCache(){if(filling)return filling;filling=(async()=>{
-  const responses=await Promise.all(files.map(async p=>{const r=await fetch(url(p),{cache:'no-store'});if(!r.ok)throw Error('Missing '+p);return r;}));
-  const [html,home,version,manifest]=await Promise.all(responses.slice(0,4).map(r=>r.clone().text()));
-  if(!html.includes('name="bio-pk-version" content="'+VERSION+'"')||!home.includes('release '+VERSION)||JSON.parse(version).version!==VERSION||JSON.parse(manifest).version!==VERSION)throw Error('Incomplete release '+VERSION);
-  const c=await caches.open(CACHE);await Promise.all(files.map((p,i)=>c.put(url(p),responses[i])));if(!await complete())throw Error('Incomplete offline cache');
-})().finally(()=>{filling=null;});return filling;}
-self.addEventListener('install',event=>event.waitUntil(fillCache()));
-self.addEventListener('activate',event=>event.waitUntil((async()=>{
-  if(!await complete())throw Error('Incomplete offline cache');
-  // Only our own versioned caches, never other teaching units. Reset does not access CacheStorage.
-  const keys=await caches.keys();await Promise.all(keys.filter(k=>k.startsWith(PREFIX)&&k!==CACHE).map(k=>caches.delete(k)));await self.clients.claim();
-})()));
-self.addEventListener('message',event=>{
-  if(event.data?.type==='VERSION')event.waitUntil(complete().then(ready=>event.ports[0]?.postMessage({version:VERSION,ready})).catch(()=>event.ports[0]?.postMessage({version:VERSION,ready:false})));
-  if(event.data?.type==='ACTIVATE'&&event.data.version===VERSION)event.waitUntil(complete().then(ready=>{if(ready)return self.skipWaiting();}));
+const scope=self.registration.scope;
+const prefix='digestion-release:'+scope+':';
+const metaName=prefix+'meta';
+const url=x=>new URL(x,scope).href;
+const pointer=url('__digestion_current__');
+const clientKey=id=>url('__digestion_client__/'+id);
+const REQUIRED=['index.html','home-button.js','site-controls.js','manifest.webmanifest','icon-192.png','icon-512.png','master.png'];
+const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+async function getPointer(){const m=await caches.open(metaName);const r=await m.match(pointer);return r?await r.json():null;}
+async function current(){const p=await getPointer();if(!p)throw Error('尚未完成離線安裝');return p;}
+async function fetchRelease(){const r=await fetch(url('version.json'),{cache:'no-store'});if(!r.ok)throw Error('無法讀取版本檔');const v=await r.json();if(!/^\d+\.\d+(?:\.\d+)?$/.test(v.version)||!v.files||REQUIRED.some(k=>!/^[a-f0-9]{64}$/.test(v.files[k]||'')))throw Error('版本檔不完整');return v;}
+let pending=Promise.resolve();
+function serial(fn){const job=pending.then(fn);pending=job.catch(()=>{});return job;}
+async function stageRelease(v){
+ const old=await getPointer();const name=prefix+v.version;
+ if(old?.cache===name)return old;
+ const c=await caches.open(name);
+ // Never publish a version until every required byte matches its release manifest.
+ for(const path of REQUIRED){const r=await fetch(url(path),{cache:'no-store'});if(!r.ok||await digest(await r.clone().arrayBuffer())!==v.files[path])throw Error('檔案尚未完整上傳：'+path);await c.put(url(path),r);}
+ await c.put(url('version.json'),new Response(JSON.stringify(v),{headers:{'Content-Type':'application/json'}}));
+ const next={version:v.version,cache:name,previous:old?.cache||null};
+ await (await caches.open(metaName)).put(pointer,new Response(JSON.stringify(next)));
+ return next;
+}
+self.addEventListener('install',e=>{e.waitUntil(serial(async()=>{if(!await getPointer())await stageRelease(await fetchRelease());}));});
+self.addEventListener('activate',e=>{e.waitUntil(Promise.resolve());}); // no skipWaiting/clients.claim; no cross-unit cache deletion
+self.addEventListener('message',e=>{
+ const port=e.ports[0];if(!port)return;
+ e.waitUntil(serial(async()=>{try{const type=e.data?.type;if(type==='STATUS'){port.postMessage({ok:true,...await current()});return;}if(type==='UPDATE'){const v=await fetchRelease();if(v.version!==e.data.version)throw Error('伺服器版本已變更，請重新檢查');const p=await stageRelease(v);port.postMessage({ok:true,...p});return;}throw Error('未知操作');}catch(err){port.postMessage({ok:false,error:String(err.message||err)});}}));
 });
-self.addEventListener('fetch',event=>{
-  const u=new URL(event.request.url),scope=new URL(self.registration.scope);
-  if(event.request.method!=='GET'||u.origin!==scope.origin||!u.pathname.startsWith(scope.pathname))return;
-  const path=u.pathname.slice(scope.pathname.length);
-  if(path==='version.json'){event.respondWith(fetch(event.request,{cache:'no-store'}));return;}
-  const file=path===''||path==='index.html'?'index.html':files.includes(path)?path:null;
-  if(file)event.respondWith((async()=>{const c=await caches.open(CACHE);const r=await c.match(url(file));if(r)return r;try{await fillCache();const repaired=await c.match(url(file));if(repaired)return repaired;}catch{}return new Response('離線資源不完整，請重新連線確認版本。',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});})());
+self.addEventListener('fetch',e=>{
+ const r=e.request,u=new URL(r.url);if(r.method!=='GET'||!r.url.startsWith(scope))return;
+ const relative=u.pathname.slice(new URL(scope).pathname.length);
+ // Version checks are explicitly network-only. All other requests outside our release list are untouched.
+ if(relative==='version.json'){e.respondWith(fetch(r,{cache:'no-store'}));return;}
+ const nav=r.mode==='navigate'&&(relative===''||relative==='index.html');
+ if(!nav&&!REQUIRED.includes(relative))return;
+ e.respondWith((async()=>{const meta=await caches.open(metaName);let p=await current();
+  if(nav){if(e.resultingClientId)await meta.put(clientKey(e.resultingClientId),new Response(JSON.stringify(p)));}
+  else if(e.clientId){const pinned=await meta.match(clientKey(e.clientId));if(pinned)p=await pinned.json();}
+  const c=await caches.open(p.cache);const result=await c.match(url(nav?'index.html':relative));
+  return result||new Response('離線檔案不完整，請連線後重新檢查更新。',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8'}});
+ })());
 });

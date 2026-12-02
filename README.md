@@ -1,14 +1,13 @@
-# 生物雙人 PK Game v0.10.13
+# 消化液大作戰 v1.7.1｜發布規範整合版
 
-七大題庫、169 題；保留 v0.10.12 的炸彈、推掌與即時引信粒子動畫。
+沿用 v1.7 遊戲邏輯、母圖及音效。
 
-## 本版共用規範修正
-- 共用浮動控制中心以 v2.0-b.4 為基準，補入 Bio-PK 專屬授權、深色背景文字及安全重設。正式版使用獨立 home-button.js，單檔驗收版內嵌同一份腳本。
-- 正式版只在 https://pipipopo7410.github.io/Bio-PK/ 及 index.html 啟用重設，只清除 gg-bio-pk-coverage-v1。保留房屋位置、其他單元儲存與快取。未知鏡像不開放重設。本機驗收用獨立 preview 鍵。
-- 首頁顯示版本，手動按「檢查更新」才請求 version.json，不輪詢；確認更新後才啟用已完整安裝的新 Service Worker，不清除練習紀錄。
-- 獨立範圍離線快取：完整取得並檢查版本一致的 HTML、控制中心、版本檔、manifest、兩張圖示後才啟用。第一次連線完成後顯示離線就緒；不代表入口網或其他單元已離線。
+- 預設消化練習；兩種模式、左側分組與原本的自適應版面。
+- 共用浮動控制中心 v2.0-b.4 消化單元適配版：可拖曳、返回 Bio-Class 首頁（同分頁）、確認後重設本單元。
+- 重新開始須確認；再玩一次仍保留累積糞便。沒有全站儲存空間或快取清除操作。
+- PWA manifest、圖示、作用域限定 Service Worker。首次連線完整安裝後可離線；版本檔 SHA-256 驗證完整資源，只有手動檢查、確認更新後才切換內容版本；不定時輪詢，不中斷其他分頁，不清除其他教材的快取。舊版本快取保留。
+- 上傳本 ZIP 解壓後所有檔案到 Digestion-Simulator 的 GitHub Pages 根目錄。未在本次操作中部署。
+- 後續發布須同步更新 HTML 顯示版本、site-controls.js 的 VERSION、version.json 的 version 與所有列出的檔案 SHA-256；同一版號不得覆蓋不同內容。sw.js 是固定協定，正常內容更新不需改動。
 
-## 部署
-將 ZIP 內所有檔案放在 Bio-PK repository 根目錄（main），Pages 設定 main / (root)。正式網址 https://pipipopo7410.github.io/Bio-PK/ 。正式發布時須整批同步更新，不只 index.html；更新版本時同步 index.html 的 meta、控制中心 release 標記、version.json、manifest、sw.js 與 README。
-
-單檔 HTML 用於遊戲與控制中心驗收，不能註冊 Service Worker；離線與版本檢查須使用完整 ZIP 經 HTTPS 或 localhost 測試。實體 iPad 與正式 GitHub Pages 部署尚待驗收；未修改入口網及其他 repository。
+## 驗證
+JavaScript 語法、母圖位元組、版本雜湊及 SW 模擬快取測試通過（首次完整安裝、離線取檔、缺檔不切版、完整更新、既有分頁版本隔離）。本次瀏覽器被環境管理規則阻擋，無法完成真實 Service Worker／視覺／觸控驗收。正式上傳後仍需在 iPad Safari 驗證首次連線、離線重開、手動更新、入口回首頁與重設。

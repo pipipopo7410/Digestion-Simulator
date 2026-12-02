@@ -1,1 +1,12 @@
-{"version": "0.10.13"}
+{
+  "version": "1.7.1",
+  "files": {
+    "index.html": "2d88cebc88849e18b7bd298f0809c5b86b0c6945347a18dab6c89f8982a20570",
+    "home-button.js": "67a77e880d56904819070f4314e0c1ca346a329153e4cdb8515748ca0ba1c676",
+    "site-controls.js": "c1f85bcba2bc4d05553e709e41d23e253ee2c7a1a518f400b2bdebf895898225",
+    "manifest.webmanifest": "a4d83dca914f9687f61a36e25ec65e2d6d39a1c422ff305f9406503c25c95a9a",
+    "icon-192.png": "f73851ce6677a3bffe79f57e92f7285d0a9db31c3df1e7760790b1b5acb7d0cf",
+    "icon-512.png": "1335e6dcf078eefd613cc919c0a4987f3a57fbcbdc464d87378707f5f9da1b91",
+    "master.png": "1247420137066e5b42cc3864cd29aaf073f76354b196ae45a679ccb9acfd0a6e"
+  }
+}
